@@ -4,8 +4,8 @@ services:
     runtime: node
     rootDir: backend
     plan: free
-    buildCommand: npm ci && npx prisma generate --schema prisma/schema.prisma && npm run build
-    startCommand: npx prisma migrate deploy --schema prisma/schema.prisma && node dist/index.js
+    buildCommand: npm ci --include=dev && npm run db:generate:pg && npm run build
+    startCommand: npm run db:deploy && npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
