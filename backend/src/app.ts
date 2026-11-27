@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -116,6 +117,7 @@ export async function buildApp(overrides: Partial<Env> = {}): Promise<AppContext
     });
   });
 
+  app.get('/', async () => ({ status: 'ok', service: 'omr-reader-api', health: '/health' }));
   app.get('/health', async () => ({ status: 'ok', service: 'omr-reader-api' }));
 
   await app.register(answerSheetRoutes);
@@ -126,8 +128,10 @@ export async function buildApp(overrides: Partial<Env> = {}): Promise<AppContext
 
   // Static access to locally stored files.
   if (storage.name === 'local') {
+    const storageRoot = resolve(env.STORAGE_PATH);
+    mkdirSync(storageRoot, { recursive: true });
     await app.register(staticFiles, {
-      root: resolve(env.STORAGE_PATH),
+      root: storageRoot,
       prefix: '/files/',
       decorateReply: false,
     });

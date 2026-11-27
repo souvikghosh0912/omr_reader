@@ -130,9 +130,9 @@ The default configuration works without any setup:
 
 | Role | Adapter | Model |
 | --- | --- | --- |
-| Vision | OpenAI-compatible chat | `meta/llama-3.2-90b-vision-instruct` |
-| Document | Nemotron Parse | `nvidia/nemotron-3.5-parse` |
-| Interpretation | OpenAI-compatible chat | `meta/llama-3.3-70b-instruct` |
+| Vision | OpenAI-compatible chat | `nvidia/nemotron-3.5-super-vl-120b-a12b` |
+| Document | OpenAI-compatible chat | `nvidia/nemotron-3.5-super-vl-120b-a12b` |
+| Interpretation | OpenAI-compatible chat | `nvidia/nemotron-3.5-lightning-30b-a3b` |
 
 Two wire formats are implemented, because NVIDIA's services do not all speak
 the same protocol:

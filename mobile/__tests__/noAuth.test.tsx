@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { apiGet } from '../src/lib/api';
-import { clearServerUrl, getApiBaseUrl } from '../src/lib/config';
+import { clearServerUrl, getApiBaseUrl, normalizeServerUrl } from '../src/lib/config';
 import App from '../app/_layout';
 import SettingsScreen from '../app/settings';
 
@@ -119,5 +119,17 @@ describe('passwordless startup and API access', () => {
     });
 
     client.clear();
+  });
+
+  it('normalizes pasted server URLs by stripping /api/v1 and /health suffixes', () => {
+    expect(normalizeServerUrl('https://omr-reader-api.onrender.com/')).toBe(
+      'https://omr-reader-api.onrender.com',
+    );
+    expect(normalizeServerUrl('https://omr-reader-api.onrender.com/api/v1/')).toBe(
+      'https://omr-reader-api.onrender.com',
+    );
+    expect(normalizeServerUrl('https://omr-reader-api.onrender.com/health')).toBe(
+      'https://omr-reader-api.onrender.com',
+    );
   });
 });

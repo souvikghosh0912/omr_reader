@@ -88,6 +88,16 @@ function multipart(
 }
 
 describe('open access without login or signup', () => {
+  it('answers root and health probes cleanly', async () => {
+    const [root, health] = await Promise.all([
+      app.inject({ method: 'GET', url: '/' }),
+      app.inject({ method: 'GET', url: '/health' }),
+    ]);
+
+    expect(root.statusCode).toBe(200);
+    expect(health.statusCode).toBe(200);
+  });
+
   it('handles concurrent cold-start requests without any authentication header', async () => {
     const [sheets, history, settings, models] = await Promise.all([
       app.inject({ method: 'GET', url: '/api/v1/answer-sheets' }),

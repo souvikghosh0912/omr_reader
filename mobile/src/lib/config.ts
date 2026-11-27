@@ -31,8 +31,8 @@ export const FALLBACK_API_URL: string =
 /** The prefix every route shares. */
 export const API_PREFIX = '/api/v1';
 
-/** How long a request may take before it is abandoned. */
-export const REQUEST_TIMEOUT_MS = 30_000;
+/** How long a request may take before it is abandoned (allows cloud cold starts). */
+export const REQUEST_TIMEOUT_MS = 65_000;
 
 /** How long a request may take when it triggers AI work. */
 export const LONG_REQUEST_TIMEOUT_MS = 120_000;
@@ -61,7 +61,11 @@ export function getApiBaseUrl(): string {
  * Returns null when the text is not a usable http(s) URL.
  */
 export function normalizeServerUrl(value: string): string | null {
-  const trimmed = value.trim().replace(/\/+$/, '');
+  const trimmed = value
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/(?:api(?:\/v1)?|health)$/i, '')
+    .replace(/\/+$/, '');
 
   if (trimmed.length === 0) return null;
 

@@ -7,39 +7,42 @@ import type { AIRole, AdapterKind, ModelConfiguration } from './types.js';
 /**
  * The default model configuration.
  *
- * It works out of the box: a user only has to configure a key if they want
- * to use a different model or bring their own credentials.
+ * It works out of the box against NVIDIA's hosted NIM catalog: a user only
+ * has to configure a key if they want to use a different model or bring their
+ * own credentials.
  */
 export const DEFAULT_MODELS: Record<AIRole, { adapterKind: AdapterKind; model: string }> = {
   // Reads the printed details on a scanned sheet (roll number, exam name).
-  vision: { adapterKind: 'openai-chat', model: 'meta/llama-3.2-90b-vision-instruct' },
+  vision: { adapterKind: 'openai-chat', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
   // Extracts the raw content of an uploaded answer-key document.
-  document: { adapterKind: 'nim-parse', model: 'nvidia/nemotron-3.5-parse' },
+  document: { adapterKind: 'openai-chat', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
   // Turns that raw content into a normalised answer key.
-  interpretation: { adapterKind: 'openai-chat', model: 'meta/llama-3.3-70b-instruct' },
+  interpretation: { adapterKind: 'openai-chat', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
 };
 
 /** The models shown to the user in the settings screen. */
 export const AVAILABLE_MODELS: Record<AIRole, Array<{ model: string; label: string }>> = {
   vision: [
-    { model: 'meta/llama-3.2-90b-vision-instruct', label: 'Llama 3.2 90B Vision' },
-    { model: 'meta/llama-3.2-11b-vision-instruct', label: 'Llama 3.2 11B Vision' },
-    { model: 'nvidia/nemotron-nano-12b-v2-vl', label: 'Nemotron Nano 12B v2 VL' },
+    { model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super VL 120B' },
+    { model: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (VLM)' },
+    { model: 'google/gemma-3-12b-it', label: 'Gemma 3 12B' },
   ],
   document: [
-    { model: 'nvidia/nemotron-3.5-parse', label: 'Nemotron 3.5 Parse' },
-    { model: 'nvidia/nemotron-parse', label: 'Nemotron Parse' },
+    { model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super VL 120B' },
+    { model: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (VLM)' },
+    { model: 'google/gemma-3-12b-it', label: 'Gemma 3 12B' },
   ],
   interpretation: [
-    { model: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B' },
-    { model: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'Nemotron 70B' },
+    { model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning 30B' },
+    { model: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra 550B' },
+    { model: 'mistralai/mistral-large-4-1t-a52b', label: 'Mistral Large 4' },
   ],
 };
 
 /** The adapter kinds a role may use. */
 export const ROLE_ADAPTERS: Record<AIRole, AdapterKind[]> = {
   vision: ['openai-chat'],
-  document: ['nim-parse', 'nim-ocr', 'openai-chat'],
+  document: ['openai-chat', 'nim-parse', 'nim-ocr'],
   interpretation: ['openai-chat'],
 };
 
