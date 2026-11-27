@@ -1,0 +1,400 @@
+// Canonical database schema.
+//
+// IMPORTANT: this file targets PostgreSQL, which is the production database.
+// For local development without a Postgres server, use the generated
+// `schema.dev.prisma` (SQLite) instead — run `npm run db:schema:sync` to
+// regenerate it from this file so the two never drift.
+//
+// Portability rules kept in this schema so that the SQLite dev variant stays
+// in lock-step with it:
+//   * no native enums  -> String columns with documented value sets
+//   * no Json columns  -> String columns holding JSON payloads
+//   * UUIDs via @default(uuid())
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  // GENERATED FILE - do not edit.
+  // Produced by scripts/sync-schema.mjs from schema.prisma.
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & tenancy
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  displayName  String?
+  passwordHash String
+  // "user" | "admin"
+  role         String    @default("user")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  settings         UserSettings?
+  answerSheets     AnswerSheet[]
+  uploadedDocuments UploadedDocument[]
+  documentExtractions DocumentExtraction[]
+  scanSessions     ScanSession[]
+  evaluations      EvaluationResult[]
+  modelConfigs     AIModelConfiguration[]
+  secrets          UserSecret[]
+  processingJobs   ProcessingJob[]
+
+  @@index([email])
+  @@index([deletedAt])
+}
+
+model UserSettings {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "light" | "dark" | "system"
+  theme                String @default("system")
+  moreSettingsEnabled  Boolean @default(false)
+  // JSON: default answer option letters, e.g. ["A","B","C","D"]
+  defaultAnswerOptions String @default("[\"A\",\"B\",\"C\",\"D\"]")
+  // JSON: { correct: 1, incorrect: 0, unanswered: 0 }
+  markingScheme        String @default("{\"correct\":1,\"incorrect\":0,\"unanswered\":0}")
+  // JSON: scanner tuning thresholds
+  scannerPreferences   String @default("{}")
+  activeModelConfigId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Answer sheet library
+// ---------------------------------------------------------------------------
+
+model AnswerSheet {
+  id     String  @id @default(uuid())
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title          String
+  examinationName String?
+  subject        String?
+  description    String?
+
+  totalQuestions Int
+  // JSON array of allowed option labels, e.g. ["A","B","C","D"]
+  answerOptions  String @default("[\"A\",\"B\",\"C\",\"D\"]")
+  // JSON array of the question numbers this sheet covers (may be non-sequential)
+  questionNumbers String @default("[]")
+
+  // "manual" | "ai_import" | "duplicate"
+  sourceType      String    @default("manual")
+  sourceDocumentId String?
+  sourceDocument  UploadedDocument? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  entries        AnswerKeyEntry[]
+  scanSessions   ScanSession[]
+  evaluations    EvaluationResult[]
+
+  @@index([userId, deletedAt])
+  @@index([userId, updatedAt])
+}
+
+model AnswerKeyEntry {
+  id            String      @id @default(uuid())
+  answerSheetId String
+  answerSheet   AnswerSheet @relation(fields: [answerSheetId], references: [id], onDelete: Cascade)
+
+  questionNumber Int
+  correctAnswer  String
+  // Optional section heading the question belongs to.
+  section        String?
+  // 0..1 confidence reported by the extraction pipeline (null = manual entry).
+  confidence     Float?
+  // Free-form pointer back into the source document (page/line/snippet).
+  sourceRef      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([answerSheetId, questionNumber])
+  @@index([answerSheetId])
+}
+
+// ---------------------------------------------------------------------------
+// Documents & AI extraction
+// ---------------------------------------------------------------------------
+
+model UploadedDocument {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  filename   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String
+  sha256     String
+  // "answer_key" | "omr_scan" | "unknown"
+  kind       String @default("answer_key")
+
+  // "pending" | "ready" | "failed"
+  status   String   @default("pending")
+  pageCount Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  extractions DocumentExtraction[]
+  answerSheets AnswerSheet[]
+
+  @@index([userId, createdAt])
+  @@index([sha256])
+}
+
+model DocumentExtraction {
+  id         String           @id @default(uuid())
+  documentId String
+  document   UploadedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "stage1_raw" | "stage2_structured"
+  stage        String
+  adapterKind  String
+  modelId      String
+  // Raw text/markdown emitted by the model (stage 1).
+  rawContent   String?
+  // JSON payload: normalised result for the stage.
+  data         String
+  // JSON array of validation warnings.
+  warnings     String  @default("[]")
+  confidence   Float?
+  // Monotonically increasing attempt counter for this extraction.
+  attempt      Int     @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([documentId, stage])
+  @@index([userId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Scanning & evaluation
+// ---------------------------------------------------------------------------
+
+model ScanSession {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Storage key of the captured (and, if applicable, deskewed) sheet image.
+  imageKey      String
+  thumbnailKey  String?
+  mimeType      String  @default("image/jpeg")
+  sizeBytes     Int     @default(0)
+
+  // "captured" | "processing" | "reviewed" | "evaluated" | "failed"
+  status        String  @default("captured")
+  // JSON: detection/quality metrics produced by the CV pipeline.
+  detectionMeta String  @default("{}")
+  // JSON: document metadata recognised on the sheet (roll no., exam name...).
+  examMetadata  String  @default("{}")
+
+  answerSheetId String?
+  answerSheet   AnswerSheet? @relation(fields: [answerSheetId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  recognitions OMRRecognition[]
+  evaluations  EvaluationResult[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+// One row per detected question on a scanned sheet.
+model OMRRecognition {
+  id            String      @id @default(uuid())
+  scanSessionId String
+  scanSession   ScanSession @relation(fields: [scanSessionId], references: [id], onDelete: Cascade)
+
+  questionNumber Int
+  // "answered" | "unanswered" | "multiple" | "ambiguous" | "invalid"
+  status         String
+  // Selected option label when the question was resolved (single mark).
+  selectedOption String?
+  // JSON array of every option that exceeded the fill threshold.
+  markedOptions  String  @default("[]")
+  // Confidence of the mark decision, 0..1.
+  confidence     Float   @default(0)
+  // Measured darkness inside the bubble relative to its ring, 0..1.
+  fillRatio      Float   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([scanSessionId, questionNumber])
+  @@index([scanSessionId])
+}
+
+model EvaluationResult {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  scanSessionId String
+  scanSession   ScanSession @relation(fields: [scanSessionId], references: [id], onDelete: Cascade)
+  answerSheetId String?
+  answerSheet   AnswerSheet? @relation(fields: [answerSheetId], references: [id], onDelete: SetNull)
+
+  totalDetected   Int @default(0)
+  evaluatedCount  Int @default(0)
+  correctCount    Int @default(0)
+  incorrectCount  Int @default(0)
+  unansweredCount Int @default(0)
+  ambiguousCount  Int @default(0)
+  notEvaluatedCount Int @default(0)
+
+  score    Float @default(0)
+  maxScore Float @default(0)
+  // Percentage of evaluated questions answered correctly.
+  accuracy Float @default(0)
+
+  // JSON marking scheme used for this evaluation.
+  markingScheme String @default("{\"correct\":1,\"incorrect\":0,\"unanswered\":0}")
+  // JSON describing question-count / numbering mismatches, if any.
+  mismatchReport String @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questionResults EvaluationQuestionResult[]
+
+  @@index([userId, createdAt])
+  @@index([scanSessionId])
+}
+
+model EvaluationQuestionResult {
+  id            String           @id @default(uuid())
+  evaluationId  String
+  evaluation    EvaluationResult @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  questionNumber Int
+  // Answer the candidate marked on the sheet.
+  userAnswer     String?
+  // Correct answer from the key (null when no key entry exists).
+  correctAnswer  String?
+  // "correct" | "incorrect" | "unanswered" | "ambiguous" | "multiple" | "not_evaluated"
+  status         String
+  score          Float  @default(0)
+  // Human-readable explanation of the status (e.g. mismatch reason).
+  note           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([evaluationId, questionNumber])
+  @@index([evaluationId])
+}
+
+// ---------------------------------------------------------------------------
+// AI model configuration
+// ---------------------------------------------------------------------------
+
+model AIModelConfiguration {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "vision" | "ocr" | "interpretation"
+  role        String
+  adapterKind String
+  baseUrl     String
+  model       String
+
+  // FK to UserSecret holding the encrypted API key (never stored in plaintext).
+  secretId    String?
+  secret      UserSecret? @relation(fields: [secretId], references: [id], onDelete: SetNull)
+  enabled     Boolean  @default(true)
+  isDefault   Boolean  @default(false)
+
+  temperature Float @default(0.1)
+  maxTokens   Int   @default(4096)
+  timeoutMs   Int   @default(60000)
+  maxRetries  Int   @default(2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, role])
+  @@index([userId, role])
+}
+
+// Encrypted user-supplied credentials (e.g. a bring-your-own NVIDIA API key).
+model UserSecret {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name       String
+  // AES-256-GCM ciphertext, base64 encoded.
+  ciphertext String
+  iv         String
+  authTag    String
+  // Last 4 characters, for display only.
+  hint       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  modelConfigurations AIModelConfiguration[]
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Background processing
+// ---------------------------------------------------------------------------
+
+model ProcessingJob {
+  id     String  @id @default(uuid())
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "document_import" | "omr_recognition" | "evaluation"
+  type   String
+  // "queued" | "running" | "succeeded" | "failed" | "cancelled"
+  status String @default("queued")
+
+  // JSON payload / result.
+  payload String @default("{}")
+  result  String?
+  error   String?
+
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  idempotencyKey String?   @unique
+  progress       Float     @default(0)
+  progressNote   String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}

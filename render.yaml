@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: omr-reader-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci && npx prisma generate --schema prisma/schema.prisma && npm run build
+    startCommand: npx prisma migrate deploy --schema prisma/schema.prisma && node dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: STORAGE_DRIVER
+        value: local
+      - key: STORAGE_PATH
+        value: ./storage
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: DATABASE_URL
+        sync: false
+      - key: NVIDIA_NIM_API_KEY
+        sync: false
+      - key: SECRET_ENCRYPTION_KEY
+        sync: false

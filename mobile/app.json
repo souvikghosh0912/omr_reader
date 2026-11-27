@@ -1,0 +1,88 @@
+{
+  "expo": {
+    "name": "OMR Eval",
+    "slug": "omr-reader",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "omrreader",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0910",
+      "image": "./assets/splash-icon.png"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.omrreader",
+      "infoPlist": {
+        "NSCameraUsageDescription": "The camera is used to scan OMR answer sheets."
+      }
+    },
+    "android": {
+      "package": "app.omrreader",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0910",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow OMR Eval to use the camera to scan answer sheets.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "enableFTS": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow OMR Eval to import answer key documents from your photos."
+        }
+      ],
+      [
+        "expo-document-picker",
+        {
+          "iCloudContainerEnvironment": "Production"
+        }
+      ],
+      "expo-image",
+      "expo-router",
+      "expo-sharing",
+      "expo-splash-screen",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "./plugins/with-android-release-build"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
