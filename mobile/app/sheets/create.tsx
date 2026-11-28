@@ -10,6 +10,7 @@ import { Banner } from '@/components/Feedback';
 import { ProgressBar } from '@/components/ProgressRing';
 import { SectionHeader } from '@/components/Gradient';
 import { apiPost, ApiError } from '@/lib/api';
+import { showErrorAlert } from '@/lib/errors';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
   DEFAULT_ANSWER_OPTIONS,
@@ -168,6 +169,12 @@ export default function CreateAnswerSheetScreen(): React.JSX.Element {
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'validation_error') return;
       setIssues([]);
+      showErrorAlert(
+        'Could not save the answer sheet',
+        error instanceof Error ? error.message : 'Please try again.',
+        error,
+        'Create Sheet',
+      );
     },
   });
 
@@ -314,6 +321,18 @@ export default function CreateAnswerSheetScreen(): React.JSX.Element {
                   tone="danger"
                   title="This sheet is not ready yet"
                   message={issues.map((issue) => issue.message).join('\n')}
+                  error={validation.error}
+                />
+              ) : validation.isError ? (
+                <Banner
+                  tone="danger"
+                  title="Could not save the answer sheet"
+                  message={
+                    validation.error instanceof Error
+                      ? validation.error.message
+                      : 'Please try again.'
+                  }
+                  error={validation.error}
                 />
               ) : null}
             </View>

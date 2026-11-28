@@ -96,6 +96,7 @@ export default function BreakdownScreen(): React.JSX.Element {
           message={
             evaluationQuery.error instanceof Error ? evaluationQuery.error.message : undefined
           }
+          error={evaluationQuery.error}
           onRetry={() => void evaluationQuery.refetch()}
         />
       </Screen>

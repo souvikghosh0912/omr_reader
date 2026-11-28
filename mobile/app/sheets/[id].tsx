@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../../src/lib/api';
 import { removeCachedAnswerSheet } from '../../src/lib/database';
+import { showErrorAlert } from '../../src/lib/errors';
 import {
   describeSource,
   formatDateTime,
@@ -72,9 +73,11 @@ export default function AnswerSheetDetailScreen(): React.JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['answer-sheet', id] });
     },
     onError: (error) => {
-      Alert.alert(
+      showErrorAlert(
         'Could not save the change',
         error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Sheet Detail',
       );
     },
   });
@@ -91,9 +94,11 @@ export default function AnswerSheetDetailScreen(): React.JSX.Element {
       router.replace(`/sheets/${copy.id}`);
     },
     onError: (error) => {
-      Alert.alert(
+      showErrorAlert(
         'Could not duplicate the sheet',
         error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Sheet Detail',
       );
     },
   });
@@ -108,9 +113,11 @@ export default function AnswerSheetDetailScreen(): React.JSX.Element {
       router.replace('/answers');
     },
     onError: (error) => {
-      Alert.alert(
+      showErrorAlert(
         'Could not delete the sheet',
         error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Sheet Detail',
       );
     },
   });
@@ -161,6 +168,7 @@ export default function AnswerSheetDetailScreen(): React.JSX.Element {
         <ErrorState
           title="Could not load the answer sheet"
           message={query.error instanceof Error ? query.error.message : undefined}
+          error={query.error}
           onRetry={() => void query.refetch()}
         />
       </View>
@@ -244,6 +252,7 @@ export default function AnswerSheetDetailScreen(): React.JSX.Element {
                 ? saveMutation.error.message
                 : 'Please try again.'
             }
+            error={saveMutation.error}
           />
         ) : null}
 

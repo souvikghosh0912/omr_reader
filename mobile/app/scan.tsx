@@ -26,6 +26,7 @@ import { Button } from '../src/components/Button';
 import { Banner, ErrorState } from '../src/components/Feedback';
 import { CaptureStatusPill, GuidanceOverlay } from '../src/features/scanner/GuidanceOverlay';
 import { apiUpload } from '../src/lib/api';
+import { recordDebugError } from '../src/lib/errors';
 import { guidanceFor, type CaptureHint } from '../src/cv/detection';
 import { analyzeScannerFrame } from '../src/cv/scanner';
 import type { Scan } from '../src/types/api';
@@ -67,6 +68,7 @@ export default function ScanScreen(): React.JSX.Element {
   const [capturing, setCapturing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<unknown>(null);
   const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
 
   // The analysis runs in the camera's worklet runtime; the results travel
@@ -204,10 +206,15 @@ export default function ScanScreen(): React.JSX.Element {
       capturedRef.current = false;
 
       if (scan.responses.length === 0) {
-        setError(
+        const message =
           scan.detection.warnings?.[0] ??
-            'No answer bubbles were found on the sheet. Please try again.',
-        );
+          'No answer bubbles were found on the sheet. Please try again.';
+        setError(message);
+        setErrorDetail(scan.detection);
+        recordDebugError(new Error(message), 'Scanner', 'No answer bubbles detected', {
+          scanId: scan.id,
+          detection: scan.detection,
+        });
         return;
       }
 
@@ -222,6 +229,7 @@ export default function ScanScreen(): React.JSX.Element {
           ? mutationError.message
           : 'The sheet could not be uploaded. Please try again.',
       );
+      setErrorDetail(mutationError);
     },
   });
 
@@ -231,6 +239,7 @@ export default function ScanScreen(): React.JSX.Element {
     capturedRef.current = true;
     setCapturing(true);
     setError(null);
+    setErrorDetail(null);
 
     try {
       const photo = await photoOutput.capturePhotoToFile({ flashMode: 'off' }, {});
@@ -244,6 +253,8 @@ export default function ScanScreen(): React.JSX.Element {
           ? captureError.message
           : 'The photo could not be taken. Please try again.',
       );
+      setErrorDetail(captureError);
+      recordDebugError(captureError, 'Scanner', 'Camera capture failed');
     }
   }, [capturing, uploading, photoOutput, uploadMutation]);
 
@@ -404,7 +415,12 @@ export default function ScanScreen(): React.JSX.Element {
         }}
       >
         {error ? (
-          <Banner tone="danger" message={error} style={{ alignSelf: 'stretch' }} />
+          <Banner
+            tone="danger"
+            message={error}
+            error={errorDetail}
+            style={{ alignSelf: 'stretch' }}
+          />
         ) : null}
 
         <CaptureStatusPill

@@ -9,6 +9,7 @@ import { Card } from '../../src/components/Card';
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../src/components/Feedback';
 import { SearchField } from '../../src/components/Input';
 import { apiGet, apiPost, ApiError } from '../../src/lib/api';
+import { showErrorAlert } from '../../src/lib/errors';
 import type { AnswerSheet, Evaluation, Paginated, PreflightResult, Scan } from '../../src/types/api';
 
 interface MismatchDetails {
@@ -102,9 +103,11 @@ export default function ScanKeyScreen(): React.JSX.Element {
         return;
       }
 
-      Alert.alert(
+      showErrorAlert(
         'The evaluation could not be completed',
         error instanceof Error ? error.message : 'Please try again.',
+        error,
+        'Evaluate',
       );
     },
   });
@@ -135,6 +138,7 @@ export default function ScanKeyScreen(): React.JSX.Element {
         <AppHeader title="Choose a key" />
         <ErrorState
           message={scanQuery.error instanceof Error ? scanQuery.error.message : undefined}
+          error={scanQuery.error}
           onRetry={() => void scanQuery.refetch()}
         />
       </Screen>
@@ -198,6 +202,7 @@ export default function ScanKeyScreen(): React.JSX.Element {
             message={
               sheetsQuery.error instanceof Error ? sheetsQuery.error.message : undefined
             }
+            error={sheetsQuery.error}
             onRetry={() => void sheetsQuery.refetch()}
           />
         ) : (sheetsQuery.data?.items.length ?? 0) === 0 ? (

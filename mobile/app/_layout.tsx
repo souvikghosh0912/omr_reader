@@ -4,12 +4,30 @@ import { Stack } from 'expo-router';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { useAppSettings } from '../src/state/session';
 import { loadServerUrl } from '../src/lib/config';
+import { ApiError } from '../src/lib/api';
+import { recordDebugError } from '../src/lib/errors';
 
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      if (error instanceof ApiError) return;
+      recordDebugError(error, 'Query', `Query failed: ${String(query.queryKey[0] ?? 'unknown')}`, {
+        queryKey: query.queryKey,
+      });
+    },
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
+      if (error instanceof ApiError) return;
+      recordDebugError(error, 'Mutation', 'Action failed', {
+        mutationKey: mutation.options.mutationKey,
+      });
+    },
+  }),
   defaultOptions: {
     queries: {
       retry: 1,
@@ -18,6 +36,11 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+interface ErrorUtilsLike {
+  getGlobalHandler?: () => (error: unknown, isFatal?: boolean) => void;
+  setGlobalHandler?: (handler: (error: unknown, isFatal?: boolean) => void) => void;
+}
 
 function Root(): React.JSX.Element {
   const { hydrated, hydrate } = useAppSettings();
@@ -34,6 +57,23 @@ function Root(): React.JSX.Element {
     };
     // Hydrated once when the app starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const errorUtils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
+    if (!errorUtils?.getGlobalHandler || !errorUtils?.setGlobalHandler) return;
+
+    const previous = errorUtils.getGlobalHandler();
+    errorUtils.setGlobalHandler((error, isFatal) => {
+      recordDebugError(error, isFatal ? 'Fatal JS' : 'JS Runtime', 'Uncaught exception', {
+        isFatal: Boolean(isFatal),
+      });
+      previous?.(error, isFatal);
+    });
+
+    return () => {
+      if (previous) errorUtils.setGlobalHandler?.(previous);
+    };
   }, []);
 
   if (!hydrated || !serverReady) {

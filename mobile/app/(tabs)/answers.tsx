@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '../../src/lib/api';
 import { cacheAnswerSheets, readCachedAnswerSheets } from '../../src/lib/database';
+import { recordDebugError } from '../../src/lib/errors';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { Button, Chip } from '../../src/components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/Feedback';
@@ -57,7 +58,8 @@ export default function AnswerSheetsScreen(): React.JSX.Element {
     try {
       await query.refetch();
       setOfflineSheets(null);
-    } catch {
+    } catch (searchError) {
+      recordDebugError(searchError, 'Answers Search', 'Fell back to offline answer sheets');
       const cached = await readCachedAnswerSheets();
       setOfflineSheets(cached);
     }
@@ -158,6 +160,7 @@ export default function AnswerSheetsScreen(): React.JSX.Element {
           <ErrorState
             title="Could not load your answer sheets"
             message={query.error instanceof Error ? query.error.message : undefined}
+            error={query.error}
             onRetry={() => void query.refetch()}
           />
         ) : sheets.length === 0 ? (

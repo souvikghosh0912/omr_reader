@@ -9,6 +9,7 @@ import { Card, DetailRow, StatTile } from '../../src/components/Card';
 import { Banner, EmptyState, ErrorState, LoadingState } from '../../src/components/Feedback';
 import { OptionPicker } from '../../src/features/scanner/OptionPicker';
 import { apiGet, apiPatch } from '../../src/lib/api';
+import { showErrorAlert } from '../../src/lib/errors';
 import type { OMRResponse, Scan } from '../../src/types/api';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -77,6 +78,14 @@ export default function ScanConfirmScreen(): React.JSX.Element {
       setDirty(false);
       void queryClient.invalidateQueries({ queryKey: ['scan', scanId] });
     },
+    onError: (error) => {
+      showErrorAlert(
+        'Could not save corrections',
+        error instanceof Error ? error.message : 'Please try again.',
+        error,
+        'Scan Confirm',
+      );
+    },
   });
 
   const counts = useMemo(() => {
@@ -122,6 +131,7 @@ export default function ScanConfirmScreen(): React.JSX.Element {
         <AppHeader title="Preview answers" />
         <ErrorState
           message={scanQuery.error instanceof Error ? scanQuery.error.message : undefined}
+          error={scanQuery.error}
           onRetry={() => void scanQuery.refetch()}
         />
       </Screen>

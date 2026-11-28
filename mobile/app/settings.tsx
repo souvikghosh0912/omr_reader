@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../src/lib/api';
 import {
@@ -10,6 +11,8 @@ import {
   normalizeServerUrl,
   saveServerUrl,
 } from '../src/lib/config';
+import { recordDebugError, showErrorAlert } from '../src/lib/errors';
+import { useDebugLog } from '../src/state/debug';
 import { useAppSettings } from '../src/state/session';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { Badge, Button, Chip } from '../src/components/Button';
@@ -51,12 +54,21 @@ export default function SettingsScreen(): React.JSX.Element {
   const settings = useAppSettings((state) => state.settings);
   const setTheme = useAppSettings((state) => state.setTheme);
   const updateSettings = useAppSettings((state) => state.update);
+  const toggleDebugMode = useAppSettings((state) => state.toggleDebugMode);
+
+  const debugEntries = useDebugLog((state) => state.entries);
+  const clearDebugLog = useDebugLog((state) => state.clear);
 
   const [showMore, setShowMore] = useState(settings.moreSettingsEnabled);
+  const [showDebugLogs, setShowDebugLogs] = useState(false);
+  const [copiedLogs, setCopiedLogs] = useState(false);
   const [testingRole, setTestingRole] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<{ role: string; ok: boolean; message: string } | null>(
-    null,
-  );
+  const [testResult, setTestResult] = useState<{
+    role: string;
+    ok: boolean;
+    message: string;
+    error?: unknown;
+  } | null>(null);
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyValue, setNewKeyValue] = useState('');
   const [showKeySheet, setShowKeySheet] = useState(false);
@@ -105,9 +117,11 @@ export default function SettingsScreen(): React.JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['models'] });
     },
     onError: (error) => {
-      Alert.alert(
+      showErrorAlert(
         'Could not save the model',
         error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Settings',
       );
     },
   });
@@ -123,9 +137,11 @@ export default function SettingsScreen(): React.JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['secrets'] });
     },
     onError: (error) => {
-      Alert.alert(
+      showErrorAlert(
         'Could not store the API key',
         error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Settings',
       );
     },
   });
@@ -136,6 +152,14 @@ export default function SettingsScreen(): React.JSX.Element {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['secrets'] });
+    },
+    onError: (error) => {
+      showErrorAlert(
+        'Could not remove the API key',
+        error instanceof ApiError ? error.message : 'Please try again.',
+        error,
+        'Settings',
+      );
     },
   });
 
@@ -160,13 +184,47 @@ export default function SettingsScreen(): React.JSX.Element {
       setTestResult(null);
 
       try {
-        const response = await apiPost<{ ok: boolean; message: string }>('/models/test', { role });
-        setTestResult({ role, ok: response.ok, message: response.message });
+        const response = await apiPost<{
+          ok: boolean;
+          message: string;
+          latencyMs?: number;
+          status?: number;
+          details?: unknown;
+          model?: string;
+          adapterKind?: string;
+        }>('/models/test', { role });
+
+        let failureInfo: Record<string, unknown> | undefined;
+        if (!response.ok) {
+          failureInfo = {
+            role,
+            model: response.model,
+            adapterKind: response.adapterKind,
+            status: response.status,
+            latencyMs: response.latencyMs,
+            message: response.message,
+            details: response.details,
+          };
+          recordDebugError(
+            new Error(response.message),
+            'Model Test',
+            `Model test failed (${role})`,
+            failureInfo,
+          );
+        }
+
+        setTestResult({
+          role,
+          ok: response.ok,
+          message: response.message,
+          error: failureInfo,
+        });
       } catch (error) {
         setTestResult({
           role,
           ok: false,
           message: error instanceof ApiError ? error.message : 'The connection test failed.',
+          error,
         });
       } finally {
         setTestingRole(null);
@@ -340,32 +398,92 @@ export default function SettingsScreen(): React.JSX.Element {
         <View>
           <SectionHeader title="Advanced" />
 
-          <Card>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.lg,
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[typography.bodyStrong, { color: colors.text }]}>More Settings</Text>
-                <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                  AI models, API keys, scanner options and request settings.
-                </Text>
+          <View style={{ gap: spacing.md }}>
+            <Card>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.lg,
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[typography.bodyStrong, { color: colors.text }]}>Debug Mode</Text>
+                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
+                    Show full HTTP status, URLs, payloads and stack traces on every error.
+                  </Text>
+                </View>
+
+                <Switch
+                  value={Boolean(settings.debugMode)}
+                  onValueChange={() => void toggleDebugMode()}
+                  trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
+                  thumbColor={colors.text}
+                  accessibilityLabel="Debug Mode"
+                  testID="settings-debug-toggle"
+                />
               </View>
 
-              <Switch
-                value={showMore}
-                onValueChange={onToggleMore}
-                trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
-                thumbColor={colors.text}
-                accessibilityLabel="More Settings"
-                testID="settings-more-toggle"
-              />
-            </View>
-          </Card>
+              {settings.debugMode ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    gap: spacing.sm,
+                    marginTop: spacing.md,
+                    paddingTop: spacing.md,
+                    borderTopWidth: 1,
+                    borderTopColor: colors.border,
+                  }}
+                >
+                  <Button
+                    label={`View error log (${debugEntries.length})`}
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setShowDebugLogs(true)}
+                    style={{ flex: 1 }}
+                    testID="settings-debug-view-logs"
+                  />
+                  {debugEntries.length > 0 ? (
+                    <Button
+                      label="Clear"
+                      variant="ghost"
+                      size="sm"
+                      onPress={clearDebugLog}
+                      testID="settings-debug-clear"
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </Card>
+
+            <Card>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.lg,
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[typography.bodyStrong, { color: colors.text }]}>More Settings</Text>
+                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
+                    AI models, API keys, scanner options and request settings.
+                  </Text>
+                </View>
+
+                <Switch
+                  value={showMore}
+                  onValueChange={onToggleMore}
+                  trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
+                  thumbColor={colors.text}
+                  accessibilityLabel="More Settings"
+                  testID="settings-more-toggle"
+                />
+              </View>
+            </Card>
+          </View>
         </View>
 
         {showMore ? (
@@ -383,6 +501,7 @@ export default function SettingsScreen(): React.JSX.Element {
                         ? modelsQuery.error.message
                         : 'The model configuration could not be loaded.'
                     }
+                    error={modelsQuery.error}
                   />
                 ) : (
                   <LoadingState label="Loading the model configuration…" />
@@ -428,7 +547,18 @@ export default function SettingsScreen(): React.JSX.Element {
                 }
               />
 
-              {secretsQuery.data && secretsQuery.data.secrets.length > 0 ? (
+              {secretsQuery.isError ? (
+                <Banner
+                  tone="danger"
+                  title="Could not load API keys"
+                  message={
+                    secretsQuery.error instanceof Error
+                      ? secretsQuery.error.message
+                      : 'The stored API keys could not be loaded.'
+                  }
+                  error={secretsQuery.error}
+                />
+              ) : secretsQuery.data && secretsQuery.data.secrets.length > 0 ? (
                 <Card>
                   {secretsQuery.data.secrets.map((secret, index) => (
                     <View key={secret.id}>
@@ -585,6 +715,100 @@ export default function SettingsScreen(): React.JSX.Element {
           testID="settings-secret-value"
         />
       </ModalSheet>
+
+      <ModalSheet
+        visible={showDebugLogs}
+        onClose={() => setShowDebugLogs(false)}
+        title={`Error log (${debugEntries.length})`}
+        footer={
+          debugEntries.length > 0 ? (
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
+              <Button
+                label="Clear logs"
+                variant="secondary"
+                onPress={clearDebugLog}
+                style={{ flex: 1 }}
+                testID="debug-modal-clear"
+              />
+              <Button
+                label={copiedLogs ? 'Copied all' : 'Copy all'}
+                onPress={() => {
+                  const text = debugEntries
+                    .map((entry) => `[${entry.timestamp}] (${entry.source}) ${entry.title}\n${entry.detailText}`)
+                    .join('\n\n---\n\n');
+                  void Clipboard.setStringAsync(text)
+                    .then(() => {
+                      setCopiedLogs(true);
+                      setTimeout(() => setCopiedLogs(false), 1500);
+                    })
+                    .catch(() => undefined);
+                }}
+                style={{ flex: 1 }}
+                testID="debug-modal-copy-all"
+              />
+            </View>
+          ) : undefined
+        }
+      >
+        {debugEntries.length === 0 ? (
+          <Text style={[typography.body, { color: colors.textSecondary }]}>
+            No errors have been recorded in this session yet. Any API, upload, scanner, or runtime
+            errors will appear here in full detail.
+          </Text>
+        ) : (
+          <ScrollView style={{ maxHeight: 380 }} nestedScrollEnabled>
+            <View style={{ gap: spacing.md }}>
+              {debugEntries.map((entry) => (
+                <View
+                  key={entry.id}
+                  style={{
+                    backgroundColor: colors.surfaceMuted,
+                    borderRadius: radii.md,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: spacing.md,
+                    gap: spacing.xs,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                    }}
+                  >
+                    <Badge label={entry.source} tone="danger" />
+                    <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                      {entry.timestamp.slice(11, 19)}
+                    </Text>
+                  </View>
+
+                  <Text style={[typography.captionStrong, { color: colors.text }]} numberOfLines={2}>
+                    {entry.title}
+                  </Text>
+
+                  <Text
+                    selectable
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 11,
+                      lineHeight: 16,
+                      fontFamily: Platform.select({
+                        ios: 'Menlo',
+                        android: 'monospace',
+                        default: 'monospace',
+                      }),
+                    }}
+                  >
+                    {entry.detailText}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        )}
+      </ModalSheet>
     </View>
   );
 }
@@ -601,7 +825,7 @@ function ModelRoleCard({
 }: {
   role: ModelRole;
   testing: boolean;
-  testResult: { ok: boolean; message: string } | null;
+  testResult: { ok: boolean; message: string; error?: unknown } | null;
   onTest: () => void;
   onSave: (payload: {
     role: string;
@@ -627,6 +851,16 @@ function ModelRoleCard({
   const [temperature, setTemperature] = useState(String(configuration?.temperature ?? 0.1));
   const [maxTokens, setMaxTokens] = useState(String(configuration?.maxTokens ?? 8192));
   const [showAdvanced, setShowAdvanced] = useState(false);
+
+  useEffect(() => {
+    setModel(configuration?.model ?? role.defaultModel);
+    setAdapterKind(configuration?.adapterKind ?? role.defaultAdapterKind);
+    setBaseUrl(configuration?.baseUrl ?? 'https://integrate.api.nvidia.com');
+    setTimeoutMs(String(configuration?.timeoutMs ?? 60000));
+    setMaxRetries(String(configuration?.maxRetries ?? 2));
+    setTemperature(String(configuration?.temperature ?? 0.1));
+    setMaxTokens(String(configuration?.maxTokens ?? 8192));
+  }, [configuration, role.defaultAdapterKind, role.defaultModel]);
 
   const title =
     role.role === 'vision'
@@ -794,6 +1028,7 @@ function ModelRoleCard({
         <Banner
           tone={testResult.ok ? 'success' : 'danger'}
           message={testResult.message}
+          error={testResult.ok ? undefined : testResult.error}
           style={{ marginTop: spacing.md }}
         />
       ) : null}

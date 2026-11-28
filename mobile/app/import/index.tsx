@@ -12,6 +12,7 @@ import { ProgressBar, ProgressRing } from '@/components/ProgressRing';
 import { Divider, SectionHeader } from '@/components/Gradient';
 import { apiGet, apiUpload, ApiError } from '@/lib/api';
 import { JOB_POLL_INTERVAL_MS } from '@/lib/config';
+import { recordDebugError } from '@/lib/errors';
 import { useTheme } from '@/theme/ThemeProvider';
 import { formatBytes } from '@/features/answerSheets/OptionPicker';
 import type { JobStatus } from '@/types/api';
@@ -30,6 +31,7 @@ interface ImportItem {
   progress: number;
   note: string | null;
   error: string | null;
+  errorDetail?: unknown;
 }
 
 interface UploadResponse {
@@ -158,6 +160,7 @@ export default function ImportAnswerSheetScreen(): React.JSX.Element {
       updateItem(item.key, {
         status: 'failed',
         error: error instanceof ApiError ? error.message : 'The upload failed.',
+        errorDetail: error,
       });
     },
   });
@@ -192,7 +195,8 @@ export default function ImportAnswerSheetScreen(): React.JSX.Element {
           try {
             const response = await apiGet<{ job: JobStatus }>(`/jobs/${jobId}`);
             return { jobId, job: response.job };
-          } catch {
+          } catch (pollError) {
+            recordDebugError(pollError, 'Import Poll', `Job poll failed (${jobId})`);
             return null;
           }
         }),
@@ -225,9 +229,19 @@ export default function ImportAnswerSheetScreen(): React.JSX.Element {
 
       if (job.status === 'failed') {
         if (item.status !== 'failed') {
+          const message = job.error ?? 'The extraction failed.';
+          const detail = {
+            jobId,
+            documentId: item.documentId,
+            filename: item.name,
+            attempts: job.attempts,
+            error: message,
+          };
+          recordDebugError(new Error(message), 'Import Job', `Extraction failed: ${item.name}`, detail);
           updateItem(item.key, {
             status: 'failed',
-            error: job.error ?? 'The extraction failed.',
+            error: message,
+            errorDetail: detail,
             progress: 0,
           });
         }
@@ -368,7 +382,7 @@ export default function ImportAnswerSheetScreen(): React.JSX.Element {
 
                 {item.error ? (
                   <View style={{ marginTop: spacing.md }}>
-                    <Banner tone="danger" message={item.error} />
+                    <Banner tone="danger" message={item.error} error={item.errorDetail} />
                   </View>
                 ) : null}
 

@@ -211,15 +211,21 @@ export default function DashboardScreen(): React.JSX.Element {
 
                   {isLoading ? (
                     <LoadingState label="Loading your scans…" />
-                  ) : historyQuery.isError ? (
+                  ) : historyQuery.isError || sheetsQuery.isError ? (
                     <ErrorState
                       title="Could not load your scans"
                       message={
                         historyQuery.error instanceof Error
                           ? historyQuery.error.message
-                          : undefined
+                          : sheetsQuery.error instanceof Error
+                            ? sheetsQuery.error.message
+                            : undefined
                       }
-                      onRetry={() => void historyQuery.refetch()}
+                      error={historyQuery.error ?? sheetsQuery.error}
+                      onRetry={() => {
+                        void historyQuery.refetch();
+                        void sheetsQuery.refetch();
+                      }}
                     />
                   ) : recentScans.length === 0 ? (
                     <Card>

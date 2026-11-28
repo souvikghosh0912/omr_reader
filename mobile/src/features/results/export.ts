@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { getApiBaseUrl, API_PREFIX } from '../../lib/config';
+import { apiDownloadText } from '../../lib/api';
 
 /** The result of an export attempt. */
 export interface ExportOutcome {
@@ -21,20 +21,8 @@ export async function exportEvaluation(
   evaluationId: string,
   format: 'csv' | 'json',
 ): Promise<ExportOutcome> {
-  const response = await fetch(
-    `${getApiBaseUrl()}${API_PREFIX}/evaluations/${evaluationId}/export?format=${format}`,
-    {
-      headers: {
-        Accept: format === 'csv' ? 'text/csv' : 'application/json',
-      },
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error('The export could not be created. Please try again.');
-  }
-
-  const contents = await response.text();
+  const accept = format === 'csv' ? 'text/csv' : 'application/json';
+  const contents = await apiDownloadText(`/evaluations/${evaluationId}/export?format=${format}`, accept);
 
   const file = new File(Paths.cache, `omr-result-${evaluationId}.${format}`);
   file.create({ overwrite: true, intermediates: true });

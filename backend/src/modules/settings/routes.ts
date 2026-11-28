@@ -277,6 +277,8 @@ export async function settingsRoutes(app: FastifyInstance, env: Env): Promise<vo
         ok: result.ok,
         message: result.message,
         latencyMs: result.latencyMs,
+        status: result.status,
+        details: result.details,
         model: configuration.model,
         adapterKind: configuration.adapterKind,
       };

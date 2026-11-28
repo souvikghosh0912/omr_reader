@@ -8,6 +8,7 @@
 export interface UserSettings {
   theme: 'light' | 'dark' | 'system';
   moreSettingsEnabled: boolean;
+  debugMode?: boolean;
   defaultAnswerOptions: string[];
   markingScheme: { correct: number; incorrect: number; unanswered: number };
   scannerPreferences: Record<string, unknown>;

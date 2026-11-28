@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiDelete, apiGet } from '../../src/lib/api';
 import { cacheHistory, readCachedHistory, removeCachedHistory } from '../../src/lib/database';
+import { recordDebugError, showErrorAlert } from '../../src/lib/errors';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { Button } from '../../src/components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/Feedback';
@@ -65,7 +66,8 @@ export default function HistoryScreen(): React.JSX.Element {
     try {
       await query.refetch();
       setOfflineItems(null);
-    } catch {
+    } catch (loadError) {
+      recordDebugError(loadError, 'History', 'Fell back to offline scan history');
       const cached = await readCachedHistory();
       setOfflineItems(cached);
     }
@@ -87,9 +89,11 @@ export default function HistoryScreen(): React.JSX.Element {
                 await removeCachedHistory(item.id);
                 void queryClient.invalidateQueries({ queryKey: ['history'] });
               } catch (error) {
-                Alert.alert(
+                showErrorAlert(
                   'Could not delete the scan',
                   error instanceof ApiError ? error.message : 'Please try again.',
+                  error,
+                  'History',
                 );
               }
             },
@@ -162,6 +166,7 @@ export default function HistoryScreen(): React.JSX.Element {
           <ErrorState
             title="Could not load your scans"
             message={query.error instanceof Error ? query.error.message : undefined}
+            error={query.error}
             onRetry={() => void query.refetch()}
           />
         ) : offlineItems !== null ? (

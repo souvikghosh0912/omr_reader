@@ -11,6 +11,7 @@ import { Card, DetailRow, StatTile } from '../../src/components/Card';
 import { Banner, ErrorState, LoadingState } from '../../src/components/Feedback';
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { apiDownloadText, apiGet } from '../../src/lib/api';
+import { showErrorAlert } from '../../src/lib/errors';
 import type { Evaluation } from '../../src/types/api';
 
 /**
@@ -55,9 +56,11 @@ export default function ResultScreen(): React.JSX.Element {
         dialogTitle: 'Share the evaluation result',
       });
     } catch (error) {
-      Alert.alert(
+      showErrorAlert(
         'The export could not be shared',
         error instanceof Error ? error.message : 'Please try again.',
+        error,
+        'Export',
       );
     } finally {
       setExporting(false);
@@ -90,6 +93,7 @@ export default function ResultScreen(): React.JSX.Element {
               ? evaluationQuery.error.message
               : undefined
           }
+          error={evaluationQuery.error}
           onRetry={() => void evaluationQuery.refetch()}
         />
       </Screen>

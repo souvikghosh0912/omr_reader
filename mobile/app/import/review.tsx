@@ -190,6 +190,7 @@ export default function ImportReviewScreen(): React.JSX.Element {
         <ErrorState
           title="The extraction could not be loaded"
           message={job.error instanceof ApiError ? job.error.message : undefined}
+          error={job.error}
           onRetry={() => void job.refetch()}
         />
       </Screen>
@@ -205,6 +206,12 @@ export default function ImportReviewScreen(): React.JSX.Element {
         <ErrorState
           title="The extraction failed"
           message={job.data?.job.error ?? 'The document could not be processed.'}
+          error={{
+            jobId,
+            documentId,
+            attempts: job.data?.job.attempts,
+            error: job.data?.job.error,
+          }}
         />
       </Screen>
     );
@@ -298,7 +305,7 @@ export default function ImportReviewScreen(): React.JSX.Element {
         ) : null}
 
         {issues.length > 0 ? (
-          <Banner tone="danger" message={issues.join('\n')} />
+          <Banner tone="danger" message={issues.join('\n')} error={save.error} />
         ) : null}
 
         <Card>

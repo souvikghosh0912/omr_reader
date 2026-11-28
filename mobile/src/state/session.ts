@@ -11,11 +11,13 @@ interface AppSettingsState {
   update: (patch: Partial<UserSettings>) => Promise<void>;
   setTheme: (theme: UserSettings['theme']) => Promise<void>;
   toggleMoreSettings: () => Promise<void>;
+  toggleDebugMode: () => Promise<void>;
 }
 
 export const DEFAULT_APP_SETTINGS: UserSettings = {
   theme: 'system',
   moreSettingsEnabled: false,
+  debugMode: false,
   defaultAnswerOptions: ['A', 'B', 'C', 'D'],
   markingScheme: { correct: 1, incorrect: 0, unanswered: 0 },
   scannerPreferences: {},
@@ -62,5 +64,9 @@ export const useAppSettings = create<AppSettingsState>((set, get) => ({
 
   toggleMoreSettings: async () => {
     await get().update({ moreSettingsEnabled: !get().settings.moreSettingsEnabled });
+  },
+
+  toggleDebugMode: async () => {
+    await get().update({ debugMode: !get().settings.debugMode });
   },
 }));

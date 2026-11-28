@@ -39,6 +39,21 @@ export const AVAILABLE_MODELS: Record<AIRole, Array<{ model: string; label: stri
   ],
 };
 
+/**
+ * Hosted NVIDIA NIM models that have been retired (404/410) on integrate.api.nvidia.com.
+ * Any stale saved configuration pointing at one of these on the hosted endpoint
+ * falls back automatically to {@link DEFAULT_MODELS}.
+ */
+const RETIRED_HOSTED_MODELS = new Set([
+  'meta/llama-3.2-90b-vision-instruct',
+  'meta/llama-3.2-11b-vision-instruct',
+  'nvidia/nemotron-nano-12b-v2-vl',
+  'nvidia/nemotron-3.5-parse',
+  'nvidia/nemotron-parse',
+  'meta/llama-3.3-70b-instruct',
+  'nvidia/llama-3.1-nemotron-70b-instruct',
+]);
+
 /** The adapter kinds a role may use. */
 export const ROLE_ADAPTERS: Record<AIRole, AdapterKind[]> = {
   vision: ['openai-chat'],
@@ -94,11 +109,15 @@ export async function resolveModelConfiguration(
         );
       }
 
+      const isHostedNim = stored.baseUrl.replace(/\/+$/, '') === 'https://integrate.api.nvidia.com';
+      const isRetiredHosted = isHostedNim && RETIRED_HOSTED_MODELS.has(stored.model);
+      const fallback = DEFAULT_MODELS[role];
+
       return {
         role,
-        adapterKind: stored.adapterKind as AdapterKind,
+        adapterKind: isRetiredHosted ? fallback.adapterKind : (stored.adapterKind as AdapterKind),
         baseUrl: stored.baseUrl,
-        model: stored.model,
+        model: isRetiredHosted ? fallback.model : stored.model,
         apiKey,
         temperature: stored.temperature,
         maxTokens: stored.maxTokens,
@@ -138,7 +157,13 @@ export async function resolveModelConfiguration(
  */
 export async function testModelConnection(
   configuration: ModelConfiguration,
-): Promise<{ ok: boolean; message: string; latencyMs: number }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+  status?: number;
+  details?: unknown;
+}> {
   const { createAdapter } = await import('./adapters.js');
   const adapter = createAdapter(configuration.adapterKind);
   const started = Date.now();
@@ -164,6 +189,8 @@ export async function testModelConnection(
       ok: false,
       message: error instanceof Error ? error.message : 'The connection test failed.',
       latencyMs: Date.now() - started,
+      status: error instanceof AIProviderError ? error.providerStatus : undefined,
+      details: error instanceof AIProviderError ? error.details : undefined,
     };
   }
 }
